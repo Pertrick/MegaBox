@@ -3,27 +3,37 @@
 namespace App\Http\Controllers;
 
 use App\Actions\PaymentAction;
-use Illuminate\Http\Request;
 use App\Models\Payment;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class PaymentController extends Controller
 {
 
     /**
-     * Show the form for creating a new resource.
+     * Korapay return URL: verify payment and show result.
      *
-     * @return \Illuminate\Http\RedirectResponse
+     * @return \Illuminate\Contracts\View\View
      */
-    public function verifyPayment(PaymentAction $payment, Request $request)
+    public function verifyPayment(PaymentAction $paymentAction, Request $request)
     {
-        $referenceId =  $request->query('reference');
-        $verifyPayment = $payment->verify($request);
+        $referenceId = $paymentAction->korapayRedirectReference($request);
+        $success = $paymentAction->verify($request);
 
-        $payment = Payment::where('reference_id', $referenceId)->first();
-        if(!$verifyPayment){
-            return view('failedpage', compact('payment'));
+        if (! $success && $referenceId !== '') {
+            Log::info('Korapay /verify: charge not confirmed as success.', [
+                'ip'               => $request->ip(),
+                'reference_length' => strlen($referenceId),
+            ]);
         }
-            return view('successpage', compact('payment'));
+
+        $paymentModel = $referenceId !== ''
+            ? Payment::where('reference_id', $referenceId)->first()
+            : null;
+
+        return view('payment.result', [
+            'success' => $success,
+            'payment' => $paymentModel,
+        ]);
     }
 }

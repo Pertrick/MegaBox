@@ -1,47 +1,55 @@
 <x-guest-layout>
     <x-auth-card>
         <x-slot name="logo">
-            <a href="/">
-                <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
+            <a href="{{ url('/') }}" class="inline-flex flex-col items-center gap-2">
+                <img src="{{ asset('images/northbeam-mark.svg') }}" alt="" class="h-11 w-11" width="44" height="44">
+                <span class="font-display text-lg font-semibold text-white">{{ config('app.name') }}</span>
             </a>
         </x-slot>
 
-        <!-- Validation Errors -->
         <x-auth-validation-errors class="mb-4" :errors="$errors" />
 
-        <form method="POST" action="{{ route('password.update') }}">
+        <form method="POST" action="{{ route('password.update') }}" class="text-left text-grey space-y-5">
             @csrf
 
-            <!-- Password Reset Token -->
             <input type="hidden" name="token" value="{{ $request->route('token') }}">
 
-            <!-- Email Address -->
             <div>
-                <x-input-label for="email" :value="__('Email')" />
-
-                <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email', $request->email)" required autofocus />
+                <label for="email" class="block text-sm font-medium text-muted mb-2">{{ __('Email') }}</label>
+                <input id="email"
+                       type="email"
+                       name="email"
+                       value="{{ old('email', $request->email) }}"
+                       required
+                       autofocus
+                       autocomplete="username"
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base w-full">
             </div>
 
-            <!-- Password -->
-            <div class="mt-4">
-                <x-input-label for="password" :value="__('Password')" />
-
-                <x-text-input id="password" class="block mt-1 w-full" type="password" name="password" required />
+            <div>
+                <label for="password" class="block text-sm font-medium text-muted mb-2">{{ __('Password') }}</label>
+                <input id="password"
+                       type="password"
+                       name="password"
+                       required
+                       autocomplete="new-password"
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base w-full">
             </div>
 
-            <!-- Confirm Password -->
-            <div class="mt-4">
-                <x-input-label for="password_confirmation" :value="__('Confirm Password')" />
-
-                <x-text-input id="password_confirmation" class="block mt-1 w-full"
-                                    type="password"
-                                    name="password_confirmation" required />
+            <div>
+                <label for="password_confirmation" class="block text-sm font-medium text-muted mb-2">{{ __('Confirm Password') }}</label>
+                <input id="password_confirmation"
+                       type="password"
+                       name="password_confirmation"
+                       required
+                       autocomplete="new-password"
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base w-full">
             </div>
 
-            <div class="flex items-center justify-end mt-4">
-                <x-primary-button>
+            <div class="pt-2">
+                <button type="submit" class="w-full nb-btn-primary rounded-xl py-3 text-base font-semibold">
                     {{ __('Reset Password') }}
-                </x-primary-button>
+                </button>
             </div>
         </form>
     </x-auth-card>

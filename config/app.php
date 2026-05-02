@@ -15,7 +15,19 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'Northbeam'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Public navigation: Sign In / Sign Up
+    |--------------------------------------------------------------------------
+    |
+    | When false, Sign In and Sign Up are hidden for guests (desktop + mobile).
+    | Dashboard remains visible when authenticated. Set SHOW_AUTH_NAV in .env.
+    |
+    */
+
+    'show_auth_nav' => filter_var(env('SHOW_AUTH_NAV', true), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

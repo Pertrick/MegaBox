@@ -1,59 +1,79 @@
 <x-guest-layout>
     <x-auth-card>
         <x-slot name="logo">
-            <a href="/">
-                <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
+            <a href="{{ url('/') }}" class="inline-flex flex-col items-center gap-2">
+                <img src="{{ asset('images/northbeam-mark.svg') }}" alt="" class="h-11 w-11">
+                <span class="font-display text-lg font-semibold text-white">{{ config('app.name') }}</span>
             </a>
         </x-slot>
 
-        <!-- Validation Errors -->
         <x-auth-validation-errors class="mb-4" :errors="$errors" />
 
-        <form method="POST" action="{{ route('register') }}">
+        <form method="POST" action="{{ route('register') }}" class="text-left text-grey">
             @csrf
 
-            <!-- Name -->
-            <div>
-                <x-input-label for="name" :value="__('Name')" />
-
-                <x-text-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" required autofocus />
+            <div class="mb-5">
+                <label for="name" class="sr-only">{{ __('Name') }}</label>
+                <input type="text"
+                       name="name"
+                       id="name"
+                       value="{{ old('name') }}"
+                       placeholder="{{ __('Name') }}"
+                       required
+                       autofocus
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base placeholder:text-muted">
             </div>
 
-            <!-- Email Address -->
-            <div class="mt-4">
-                <x-input-label for="email" :value="__('Email')" />
-
-                <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required />
+            <div class="mb-5">
+                <label for="email" class="sr-only">{{ __('Email') }}</label>
+                <input type="email"
+                       name="email"
+                       id="email"
+                       value="{{ old('email') }}"
+                       placeholder="{{ __('Email') }}"
+                       required
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base placeholder:text-muted">
             </div>
 
-            <!-- Password -->
-            <div class="mt-4">
-                <x-input-label for="password" :value="__('Password')" />
-
-                <x-text-input id="password" class="block mt-1 w-full"
-                                type="password"
-                                name="password"
-                                required autocomplete="new-password" />
+            <div class="mb-5">
+                <label for="password" class="sr-only">{{ __('Password') }}</label>
+                <input type="password"
+                       name="password"
+                       id="password"
+                       placeholder="{{ __('Password') }}"
+                       required
+                       autocomplete="new-password"
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base placeholder:text-muted">
             </div>
 
-            <!-- Confirm Password -->
-            <div class="mt-4">
-                <x-input-label for="password_confirmation" :value="__('Confirm Password')" />
-
-                <x-text-input id="password_confirmation" class="block mt-1 w-full"
-                                type="password"
-                                name="password_confirmation" required />
+            <div class="mb-5">
+                <label for="password_confirmation" class="sr-only">{{ __('Confirm Password') }}</label>
+                <input type="password"
+                       name="password_confirmation"
+                       id="password_confirmation"
+                       placeholder="{{ __('Confirm Password') }}"
+                       required
+                       class="nb-input-dark rounded-xl px-4 py-3 text-base placeholder:text-muted">
             </div>
 
-            <div class="flex items-center justify-end mt-4">
-                <a class="underline text-sm text-gray-600 hover:text-gray-900" href="{{ route('login') }}">
-                    {{ __('Already registered?') }}
-                </a>
-
-                <x-primary-button class="ml-4">
-                    {{ __('Register') }}
-                </x-primary-button>
+            <div class="mb-8">
+                <button type="submit"
+                        class="w-full nb-btn-primary rounded-xl py-3 text-base font-semibold">
+                    {{ __('Sign Up') }}
+                </button>
             </div>
         </form>
+
+        <p class="text-muted text-xs mb-6 leading-relaxed">
+            {{ __('By creating an account you agree to our') }}
+            <a href="#" class="text-primary hover:underline">{{ __('Privacy') }}</a>
+            {{ __('and') }}
+            <a href="#" class="text-primary hover:underline">{{ __('Terms') }}</a>.
+        </p>
+
+        <p class="text-muted text-sm">
+            {{ __('Already have an account?') }}
+            <a href="{{ route('login') }}" class="text-primary font-medium hover:underline">{{ __('Sign In') }}</a>
+        </p>
     </x-auth-card>
 </x-guest-layout>

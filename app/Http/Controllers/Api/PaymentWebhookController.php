@@ -9,13 +9,14 @@ use App\Actions\PaymentWebhookAction;
 
 class PaymentWebhookController extends Controller
 {
-    public function paymentWebhook(PaymentWebhookAction $paymentWebhook, PaymentWebhookRequest $request){
+    public function paymentWebhook(PaymentWebhookAction $paymentWebhook, PaymentWebhookRequest $request)
+    {
+        $accepted = $paymentWebhook->webhook($request);
 
-        $payment = $paymentWebhook->webhook($request);
-
-        if($payment){
-            return response()->json(['success' => 'success'],200);
+        if ($accepted) {
+            return response()->json(['success' => 'success'], 200);
         }
+
         return response()->json(['error' => 'invalid'], 401);
     }
 }

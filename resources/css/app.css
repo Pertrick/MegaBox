@@ -1,3 +1,225 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+[x-cloak] {
+    display: none !important;
+}
+
+@layer base {
+    html {
+        @apply scroll-smooth;
+    }
+
+    body {
+        @apply bg-darkmode text-grey antialiased font-sans;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+
+    ::selection {
+        @apply bg-primary/30 text-white;
+    }
+
+    :focus-visible {
+        @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-darkmode rounded;
+    }
+}
+
+/* Film grain overlay — fixed layer above background */
+body.nb-grain {
+    isolation: isolate;
+}
+
+body.nb-grain::before {
+    content: '';
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@layer components {
+    .nb-aurora {
+        @apply pointer-events-none absolute inset-0 overflow-hidden;
+    }
+
+    .nb-aurora-blob {
+        @apply pointer-events-none absolute rounded-full opacity-40 blur-[100px] md:blur-[120px];
+        animation: nb-gradient 14s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .nb-aurora-blob {
+            animation: none;
+            opacity: 0.25;
+        }
+    }
+
+    .nb-card {
+        @apply rounded-2xl border border-white/5 bg-dark_grey/90 shadow-cause-shadow ring-1 ring-white/[0.03] backdrop-blur-sm transition hover:border-primary/20 hover:ring-primary/10;
+    }
+
+    .nb-btn-primary {
+        @apply inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold border border-primary bg-primary text-darkmode transition hover:bg-transparent hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-darkmode;
+    }
+
+    .nb-btn-secondary {
+        @apply inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold border border-secondary bg-secondary text-darkmode transition hover:bg-transparent hover:text-secondary focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-darkmode;
+    }
+
+    .nb-btn-ghost {
+        @apply inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold border border-white/10 bg-white/[0.03] text-grey transition hover:border-primary/40 hover:text-primary;
+    }
+
+    .nb-section-label {
+        @apply text-primary text-xs font-semibold uppercase tracking-[0.22em] font-sans;
+    }
+
+    .nb-input-dark {
+        @apply w-full rounded-xl border border-white/10 bg-darkmode/80 text-grey placeholder-muted px-3 py-2.5 text-sm focus:border-primary focus:ring-2 focus:ring-primary/40;
+    }
+
+    /* Welcome page — entrance + hover (respects prefers-reduced-motion via global rule) */
+    @keyframes welcomeReveal {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .welcome-page .welcome-reveal {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .welcome-page .welcome-reveal {
+            opacity: 0;
+            animation: welcomeReveal 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .welcome-page .welcome-reveal-d1 {
+            animation-delay: 60ms;
+        }
+        .welcome-page .welcome-reveal-d2 {
+            animation-delay: 120ms;
+        }
+        .welcome-page .welcome-reveal-d3 {
+            animation-delay: 190ms;
+        }
+        .welcome-page .welcome-reveal-d4 {
+            animation-delay: 250ms;
+        }
+        .welcome-page .welcome-reveal-d5 {
+            animation-delay: 310ms;
+        }
+        .welcome-page .welcome-reveal-d6 {
+            animation-delay: 380ms;
+        }
+
+        .welcome-page .welcome-section-enter {
+            opacity: 0;
+            animation: welcomeReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .welcome-page .welcome-section-enter--a {
+            animation-delay: 0.18s;
+        }
+        .welcome-page .welcome-section-enter--b {
+            animation-delay: 0.32s;
+        }
+    }
+
+    .welcome-page .welcome-chip {
+        @apply transition-all duration-300 ease-out;
+    }
+
+    .welcome-page .welcome-chip:hover {
+        @apply border-primary/25 bg-primary/[0.06] text-grey -translate-y-px;
+    }
+
+    .welcome-page .welcome-hero-visual {
+        @apply overflow-hidden rounded-2xl transition-shadow duration-500 ease-out;
+    }
+
+    .welcome-page .welcome-hero-visual:hover {
+        @apply shadow-[0_24px_48px_-16px_rgba(0,0,0,0.55)];
+    }
+
+    .welcome-page .welcome-hero-visual img {
+        @apply transition-transform duration-[650ms] ease-out will-change-transform;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .welcome-page .welcome-hero-visual:hover img {
+            transform: scale(1.03);
+        }
+    }
+
+    .welcome-page .welcome-card-interactive {
+        @apply transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)];
+    }
+
+    .welcome-page .welcome-card-interactive:hover {
+        @apply -translate-y-1 border-white/10 shadow-[0_24px_48px_-20px_rgba(0,0,0,0.55)];
+    }
+
+    .welcome-page .welcome-card-interactive:active {
+        @apply translate-y-0 scale-[0.995];
+    }
+
+    .welcome-page .welcome-icon-ring {
+        @apply transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)];
+    }
+
+    .welcome-page .welcome-card-interactive:hover .welcome-icon-ring {
+        @apply scale-105;
+    }
+
+    .welcome-page .welcome-btn {
+        @apply transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)];
+    }
+
+    .welcome-page .welcome-btn:hover {
+        @apply -translate-y-0.5 shadow-lg;
+    }
+
+    .welcome-page .welcome-btn:active {
+        @apply translate-y-0 scale-[0.98];
+    }
+
+    .welcome-page .welcome-list-item {
+        @apply -mx-2 rounded-xl px-2 py-2 transition-colors duration-300 ease-out;
+    }
+
+    .welcome-page .welcome-list-item:hover {
+        @apply bg-white/[0.04];
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .welcome-page .welcome-reveal,
+        .welcome-page .welcome-section-enter {
+            opacity: 1 !important;
+            animation: none !important;
+            transform: none !important;
+        }
+
+        .welcome-page .welcome-hero-visual:hover img {
+            transform: none !important;
+        }
+    }
+}

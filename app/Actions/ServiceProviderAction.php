@@ -1,204 +1,156 @@
 <?php
 
 namespace App\Actions;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Cache;
 
+use App\Contracts\PlanCatalog\PlanCatalogClient;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Fetches and caches public data bundle catalog from the configured PlanCatalogClient strategy.
+ */
 class ServiceProviderAction
 {
-    public function airtime()
+    private const NETWORK_PATH = [
+        'mtn' => 'MTN',
+        'airtel' => 'AIRTEL',
+        'glo' => 'GLO',
+        '9mobile' => '9MOBILE',
+    ];
+
+    public function __construct(
+        private PlanCatalogClient $planCatalogClient
+    ) {
+    }
+
+    /**
+     * Which catalogue tabs / networks are enabled (config: PLAN_CATALOG_NETWORKS).
+     *
+     * @return array{mtn: bool, airtel: bool, glo: bool, etisalat: bool}
+     */
+    public function catalogNetworkEnabled(): array
     {
-        $curl = curl_init();
-
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://test.mcd.5starcompany.com.ng/api/reseller/list',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS => '{
-            "service" : "airtime"
-        }',
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: mcd_key_fertyuilokmjnhgft56789807675434265fd',
-                'Content-Type: application/json',
-            ),
-        ));
-
-        $response = curl_exec($curl);
-
-        curl_close($curl);
-
-        $response = json_decode($response, true);
-        $airtime = $response["data"];
-
-         return view('airtime', compact('airtime'));
-        
+        return [
+            'mtn' => $this->networkEnabled('mtn'),
+            'airtel' => $this->networkEnabled('airtel'),
+            'glo' => $this->networkEnabled('glo'),
+            'etisalat' => $this->networkEnabled('9mobile'),
+        ];
     }
 
-    public function mtnData(){
-       
-      $curl = curl_init();
-
-        curl_setopt_array($curl, array(
-          CURLOPT_URL => 'https://test.mcd.5starcompany.com.ng/api/reseller/list',
-          CURLOPT_RETURNTRANSFER => true,
-          CURLOPT_ENCODING => '',
-          CURLOPT_MAXREDIRS => 10,
-          CURLOPT_TIMEOUT => 0,
-          CURLOPT_FOLLOWLOCATION => true,
-          CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-          CURLOPT_CUSTOMREQUEST => 'POST',
-          CURLOPT_POSTFIELDS =>'{
-            "service" : "data",
-            "coded" : "m"
-        }',
-          CURLOPT_HTTPHEADER => array(
-            'Authorization: mcd_key_fertyuilokmjnhgft56789807675434265fd',
-            'Content-Type: application/json'
-          ),
-        ));
-        
-        $response = curl_exec($curl);
-        
-        curl_close($curl);
-        $mtnDataList = json_decode($response, true);
-        return $mtnDataList;
+    public function airtime(): array
+    {
+        return $this->planCatalogClient->fetchAirtimePlans();
     }
 
-    
-    public function airtelData(){
-       
-        $curl = curl_init();
-  
-          curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://test.mcd.5starcompany.com.ng/api/reseller/list',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{
-              "service" : "data",
-              "coded" : "a"
-          }',
-            CURLOPT_HTTPHEADER => array(
-              'Authorization: mcd_key_fertyuilokmjnhgft56789807675434265fd',
-              'Content-Type: application/json'
-            ),
-          ));
-          
-          $response = curl_exec($curl);
-          
-          curl_close($curl);
-          $airtelDataList = json_decode($response, true);
-          return $airtelDataList;
-      }
+    public function mtnData(): array
+    {
+        return $this->planCatalogClient->fetchDataPlans(self::NETWORK_PATH['mtn']);
+    }
 
+    public function airtelData(): array
+    {
+        return $this->planCatalogClient->fetchDataPlans(self::NETWORK_PATH['airtel']);
+    }
 
-      
-    public function etisalatData(){
-       
-        $curl = curl_init();
-  
-          curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://test.mcd.5starcompany.com.ng/api/reseller/list',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{
-              "service" : "data",
-              "coded" : "9"
-          }',
-            CURLOPT_HTTPHEADER => array(
-              'Authorization: mcd_key_fertyuilokmjnhgft56789807675434265fd',
-              'Content-Type: application/json'
-            ),
-          ));
-          
-          $response = curl_exec($curl);
-          
-          curl_close($curl);
-          $etisalatDataList = json_decode($response, true);
-          return $etisalatDataList;
-      }
+    public function etisalatData(): array
+    {
+        return $this->planCatalogClient->fetchDataPlans(self::NETWORK_PATH['9mobile']);
+    }
 
-      
-    public function gloData(){
-       
-        $curl = curl_init();
-  
-          curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://test.mcd.5starcompany.com.ng/api/reseller/list',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{
-              "service" : "data",
-              "coded" : "g"
-          }',
-            CURLOPT_HTTPHEADER => array(
-              'Authorization: mcd_key_fertyuilokmjnhgft56789807675434265fd',
-              'Content-Type: application/json'
-            ),
-          ));
-          
-          $response = curl_exec($curl);
-          
-          curl_close($curl);
-          $gloDataList = json_decode($response, true);
-          return $gloDataList;
-      }
+    public function gloData(): array
+    {
+        return $this->planCatalogClient->fetchDataPlans(self::NETWORK_PATH['glo']);
+    }
 
+    public function cachedMtn(): array
+    {
+        return $this->rememberNetworkPlans('mtn');
+    }
 
-      public function cachedMtn(){
-        $mtnData = $this->mtnData();
-          $mtn = Cache::rememberForever('mtn', function() use($mtnData){
-            return $mtnData['data'];
-        });
+    public function cachedAirtel(): array
+    {
+        return $this->rememberNetworkPlans('airtel');
+    }
 
-        return $mtn;
-      }
+    public function cachedGlo(): array
+    {
+        return $this->rememberNetworkPlans('glo');
+    }
 
-       public function cachedAirtel(){
-        $airtelData = $this->airtelData();
-          $airtel = Cache::rememberForever('airtel', function() use($airtelData){
-            return $airtelData['data'];
-        });
+    public function cachedEtisalat(): array
+    {
+        return $this->rememberNetworkPlans('9mobile');
+    }
 
-        return $airtel;
-     }
+    /**
+     * All cached plans from enabled networks (CSV validation, pricing table merge).
+     */
+    public function allCachedPlansForValidation(): Collection
+    {
+        return collect($this->cachedMtn())
+            ->concat($this->cachedAirtel())
+            ->concat($this->cachedGlo())
+            ->concat($this->cachedEtisalat());
+    }
 
-      public function cachedGlo(){
-        $gloData = $this->gloData();
-          $glo = Cache::rememberForever('glo', function() use($gloData){
-            return $gloData['data'];
-        });
+    private function rememberNetworkPlans(string $networkKey): array
+    {
+        if (! $this->networkEnabled($networkKey)) {
+            return [];
+        }
 
-        return $glo;
-      }
+        $pathSegment = self::NETWORK_PATH[$networkKey] ?? null;
+        if ($pathSegment === null) {
+            return [];
+        }
 
-      public function cachedEtisalat(){
-        $etisalatData = $this->etisalatData();
-        $etisalat = Cache::rememberForever('etisalat', function() use($etisalatData){
-          return $etisalatData['data'];
-        });
+        $cacheNetworkTag = $networkKey === '9mobile' ? 'etisalat' : $networkKey;
 
-          return $etisalat;
-      }
-  
+        return Cache::remember(
+            $this->cacheKey($cacheNetworkTag),
+            $this->cacheTtlSeconds(),
+            fn () => $this->planCatalogClient->fetchDataPlans($pathSegment)
+        );
+    }
+
+    private function networkEnabled(string $networkKey): bool
+    {
+        /** @var array<int, string> $allowed */
+        $allowed = config('plan_catalog.networks', []);
+
+        return in_array(strtolower($networkKey), $allowed, true);
+    }
+
+    private function cacheTtlSeconds(): int
+    {
+        return max(60, (int) config('plan_catalog.cache_ttl_seconds', 3600));
+    }
+
+    private function cacheKey(string $networkTag): string
+    {
+        return $this->cachePrefix().':'.$networkTag;
+    }
+
+    private function cachePrefix(): string
+    {
+        $explicit = config('plan_catalog.cache_prefix');
+        if (is_string($explicit) && $explicit !== '') {
+            return $explicit;
+        }
+
+        $driver = strtolower(trim((string) config('plan_catalog.driver', 'planetf_http')));
+
+        if (in_array($driver, ['mcd', 'mcd_http'], true)) {
+            $base = (string) config('services.mcd.catalog_base_url', '');
+            $auth = (string) (config('services.mcd.catalog_authorization') ?? '');
+
+            return substr(hash('sha256', 'mcd|'.$base.'|'.$auth), 0, 16);
+        }
+
+        $base = (string) config('plan_catalog.resolved_base_url', '');
+        $auth = (string) (config('plan_catalog.resolved_authorization') ?? '');
+
+        return substr(hash('sha256', 'planetf|'.$base.'|'.$auth), 0, 16);
+    }
 }

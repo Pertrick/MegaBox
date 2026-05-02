@@ -2,221 +2,326 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\DataCsvImportAction;
 use App\Actions\PaymentAction;
 use App\Actions\ServiceProviderAction;
+use App\Contracts\Telecom\WalletCredentialsValidator;
+use App\Jobs\DispatchDataFulfillmentChunks;
+use App\Models\BulkOrder;
 use App\Models\Data;
 use App\Models\Payment;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class DataController extends Controller
 {
-   
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function index(ServiceProviderAction $serviceProvider)
     {
-
         $mtn = $serviceProvider->cachedMtn();
         $airtel = $serviceProvider->cachedAirtel();
         $glo = $serviceProvider->cachedGlo();
         $etisalat = $serviceProvider->cachedEtisalat();
-
-        return view('data', compact('mtn', 'airtel', 'glo', 'etisalat'));
-    }
-
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function validateValues(ServiceProviderAction $serviceProvider, Request $request)
-    {
-        $values = $request->values;
-    
-        if(empty($values)){
-            return response()->json('error',400);
-        }
-
-        $mtn = $serviceProvider->cachedMtn();
-        $airtel = $serviceProvider->cachedAirtel();
-        $glo = $serviceProvider->cachedGlo();
-        $etisalat = $serviceProvider->cachedEtisalat();
-       
-        $mergedArray =  array_merge($mtn, $airtel, $glo, $etisalat);
-
-        $arraycode =[];
-
-        foreach($mergedArray as $arrays){
-            array_push ($arraycode, $arrays['code']);
-        }
-
-        $check = false;
-      
-        foreach($values as $value){
-            if(!in_array($value, $arraycode)){
-                $check = true;
+        $catalogNetworkEnabled = $serviceProvider->catalogNetworkEnabled();
+        $firstCatalogTab = null;
+        foreach (['mtn', 'airtel', 'glo', 'etisalat'] as $tabKey) {
+            if ($catalogNetworkEnabled[$tabKey] ?? false) {
+                $firstCatalogTab = $tabKey;
+                break;
             }
         }
 
-        if($check){
-            return response()->json('error',400);
-        }else{
-            return response()->json('validated',200);
-        }
-
-        
+        return view('data', compact('mtn', 'airtel', 'glo', 'etisalat', 'catalogNetworkEnabled', 'firstCatalogTab'));
     }
 
+    public function importCsv(Request $request, DataCsvImportAction $import, ServiceProviderAction $serviceProvider)
+    {
+        $request->validate([
+            'csv' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
+        ]);
+
+        try {
+            $result = $import->import($request->file('csv'), $serviceProvider);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        $bulk = $result['bulk_order'];
+
+        return response()->json([
+            'bulk_order_uuid' => $bulk->uuid,
+            'total_rows' => $result['total_rows'],
+            'total_amount' => $result['total_amount'],
+            'preview' => $result['preview'],
+        ]);
+    }
+
+    public function bulkOrderStatus(string $uuid)
+    {
+        $bulk = BulkOrder::query()->where('uuid', $uuid)->firstOrFail();
+        if (($bulk->service ?? 'data') !== 'data') {
+            abort(404);
+        }
+
+        return response()->json([
+            'uuid' => $bulk->uuid,
+            'status' => $bulk->status,
+            'total_rows' => $bulk->total_rows,
+            'processed_rows' => $bulk->processed_rows,
+            'failed_rows' => $bulk->failed_rows,
+            'total_amount' => (float) $bulk->total_amount,
+        ]);
+    }
+
+    /**
+     * Paginated CSV preview rows for a bulk order (same session / UUID from import-csv).
+     */
+    public function bulkOrderPreviewRows(Request $request, string $uuid)
+    {
+        $perPage = min(100, max(1, (int) $request->query('per_page', 50)));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $bulk = BulkOrder::query()->where('uuid', $uuid)->first();
+        if (! $bulk || ($bulk->service ?? 'data') !== 'data') {
+            return response()->json(['message' => 'Bulk order not found.'], 404);
+        }
+
+        $base = Data::query()
+            ->where('bulk_order_id', $bulk->id)
+            ->orderBy('id');
+
+        $total = (clone $base)->count();
+        $rows = (clone $base)->forPage($page, $perPage)->get(['phone_number', 'network_code', 'amount']);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+
+        return response()->json([
+            'rows' => $rows->map(static fn ($d) => [
+                'phone_number' => $d->phone_number,
+                'network_code' => $d->network_code,
+                'amount' => $d->amount,
+            ]),
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'last_page' => $lastPage,
+        ]);
+    }
+
+    public function validateValues(ServiceProviderAction $serviceProvider, Request $request)
+    {
+        $values = (array) $request->input('values', []);
+
+        if (empty($values)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No codes supplied. Please upload a CSV with at least one row.',
+                'invalid_codes' => [],
+            ], 200);
+        }
+
+        $allPlans = $serviceProvider->allCachedPlansForValidation();
+
+        if ($allPlans->isEmpty()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No provider data available. Please try again later.',
+                'invalid_codes' => [],
+            ], 200);
+        }
+
+        $validCodes = $allPlans
+            ->pluck('coded')
+            ->filter()
+            ->map(static fn ($c) => (string) $c)
+            ->unique()
+            ->flip();
+
+        $submitted = collect($values)->filter()->values();
+
+        $invalid = $submitted->reject(function ($code) use ($validCodes) {
+            return isset($validCodes[(string) $code]);
+        });
+
+        if ($invalid->isNotEmpty()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Some of the submitted codes are not valid for the current providers.',
+                'invalid_codes' => $invalid->values(),
+            ], 200);
+        }
+
+        return response()->json([
+            'status' => 'ok',
+            'message' => 'All submitted codes are valid.',
+            'invalid_codes' => [],
+        ], 200);
+    }
 
     public function updateTable(ServiceProviderAction $serviceProvider, Request $request)
     {
-        $values = $request->values;
-        $phone = $request->phone;
-    
-        if(empty($values) && empty($phone)){
-            return response()->json('error',400);
+        $values = (array) $request->input('values', []);
+        $phone = (array) $request->input('phone', []);
+
+        if (empty($values) || empty($phone)) {
+            return response()->json('error', 400);
         }
 
-        $mtn = $serviceProvider->cachedMtn();
-        $airtel = $serviceProvider->cachedAirtel();
-        $glo = $serviceProvider->cachedGlo();
-        $etisalat = $serviceProvider->cachedEtisalat();
-       
-        $mergedArray =  array_merge($mtn, $airtel, $glo, $etisalat);
+        $allPlans = $serviceProvider->allCachedPlansForValidation();
 
-        $dataArray =[];
-
-        foreach($mergedArray as $arrays){
-            array_push ($dataArray, [$arrays['code'],$arrays['amount']]);
-        }
-
-        $tableArray = [] ;
-      
-        foreach($values as $value){
-            foreach($dataArray as $array){
-                $key = array_search($value, $array);
-                if($key === false){
-                }else{
-                    array_push($tableArray, $array);
-                }
-
+        $codeToAmount = [];
+        foreach ($allPlans as $plan) {
+            if (! isset($plan['coded'], $plan['price'])) {
+                continue;
             }
+            $codeToAmount[(string) $plan['coded']] = $plan['price'];
         }
 
         $cellArray = [];
-        $header = ['phone_number', 'network_code','amount'];
+        $header = ['phone_number', 'network_code', 'amount'];
+        $cellArray[] = $header;
 
-        array_push($cellArray, $header);
-
-            foreach( $phone as $key1 => $value){
-                foreach($tableArray as $key2 => $table){
-                    if($key2 == $key1){
-                        array_unshift($table, $value);
-                        array_push($cellArray,$table);
-                    }
-                      
-                }
+        foreach ($values as $index => $code) {
+            if (! isset($phone[$index])) {
+                continue;
             }
 
-        if(empty($tableArray)){
-            return response()->json('empty data table',400);
-        }else{
-            return response()->json($cellArray,200);
+            $codeKey = (string) $code;
+            if (! isset($codeToAmount[$codeKey])) {
+                continue;
+            }
+
+            $cellArray[] = [
+                $phone[$index],
+                $codeKey,
+                $codeToAmount[$codeKey],
+            ];
         }
 
-        
+        if (count($cellArray) === 1) {
+            return response()->json('empty data table', 400);
+        }
+
+        return response()->json($cellArray, 200);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(PaymentAction $payment, Request $request)
-    {
+    public function store(
+        PaymentAction $payment,
+        WalletCredentialsValidator $walletValidator,
+        Request $request
+    ) {
+        return $this->storeFromBulkOrder($payment, $walletValidator, $request);
+    }
 
+    private function storeFromBulkOrder(
+        PaymentAction $payment,
+        WalletCredentialsValidator $walletValidator,
+        Request $request
+    ) {
         $request->validate([
             'email' => ['required', 'email'],
-            'data' => ['required', 'json'],
+            'bulk_order_uuid' => ['required', 'uuid'],
+            'pin' => ['nullable', 'string', 'max:10'],
         ]);
 
-        $total_amount = 0;
+        $bulk = BulkOrder::query()->where('uuid', $request->bulk_order_uuid)->firstOrFail();
+        if (($bulk->service ?? 'data') !== 'data') {
+            return response()->json(['message' => 'Invalid bulk order.'], 422);
+        }
+
+        if ($bulk->status !== BulkOrder::STATUS_PENDING_PAYMENT) {
+            return response()->json([
+                'message' => 'This order is no longer awaiting payment.',
+            ], 422);
+        }
+
         $email = $request->email;
-        $uploadedData = trim($request->data);
+        $pin = $request->input('pin');
+        $totalAmount = (float) $bulk->total_amount;
 
-        $uploadedData = Json_decode($uploadedData, true);
-    
-        foreach ($uploadedData as ["amount" => $amount]) {
-            $total_amount = $total_amount + $amount;
+        if ($pin !== null && $pin !== '') {
+            $result = $walletValidator->validate($email, $pin);
+            if (! $result['valid']) {
+                return response()->json([
+                    'message' => $result['message'] ?? 'Invalid email or PIN. Please check your Planet F account details.',
+                ], 422);
+            }
+            $balance = isset($result['balance']) ? (float) $result['balance'] : null;
+            if ($balance === null) {
+                return response()->json([
+                    'message' => 'Your Planet F wallet balance could not be confirmed. Wallet checkout is blocked until the provider returns a balance. Please use card payment or try again.',
+                ], 422);
+            }
+            if ($totalAmount > $balance) {
+                return response()->json([
+                    'message' => 'Your balance (₦'.number_format($balance, 0).') is less than the order total (₦'.number_format($totalAmount, 0).'). Please top up your Planet F account or reduce the order amount.',
+                ], 422);
+            }
+
+            $cacheKey = 'bulk_data_wallet:'.$bulk->id.':'.Str::random(32);
+            Cache::put($cacheKey, ['email' => $email, 'pin' => $pin], now()->addHours(2));
+
+            $bulk->uploaded_by_email = $email;
+            $bulk->pin_cache_key = $cacheKey;
+            $bulk->channel = BulkOrder::CHANNEL_WALLET;
+            $bulk->save();
+
+            Data::query()->where('bulk_order_id', $bulk->id)->update(['uploaded_by' => $email]);
+
+            DispatchDataFulfillmentChunks::dispatch($bulk->id);
+
+            return response()->json([
+                'success' => 1,
+                'queued' => true,
+                'message' => 'Your data order has been queued. Processing will complete shortly.',
+            ]);
         }
 
-        $payout = $payment->paymentCheckout($email, $total_amount);
+        $payout = $payment->paymentCheckout($email, $totalAmount, Payment::DATA);
+
+        if (! is_array($payout) || ! isset($payout['reference'], $payout['checkout_url'])) {
+            return response()->json([
+                'message' => 'Unable to initialize data payment at the moment. Please try again.',
+            ], 500);
+        }
+
         $reference = $payout['reference'];
-        
-        if ($payout) {
 
-            DB::transaction(function () use ($email, $uploadedData, $reference, $total_amount): void {
+        DB::transaction(function () use ($email, $reference, $totalAmount, $bulk): void {
+            $pay = new Payment();
+            $pay->savePayment("user{$reference}", $email, Payment::DATA, $reference, 'NGN', $totalAmount);
+            $pay->bulk_order_id = $bulk->id;
+            $pay->save();
 
-                $payment = new Payment();
-                $payment->savePayment("user$reference", $email, Payment::DATA, $reference, 'NGN', $total_amount);
+            $bulk->uploaded_by_email = $email;
+            $bulk->channel = BulkOrder::CHANNEL_KORAPAY;
+            $bulk->save();
 
-                $paymentId = $payment->id;
-                foreach ($uploadedData as $value) {
-                    $data = new Data();
-                    $data->saveData($value, $email, $paymentId);
-                }
+            Data::query()->where('bulk_order_id', $bulk->id)->update([
+                'payment_id' => $pay->id,
+                'uploaded_by' => $email,
+            ]);
+        });
 
-            });
-            return response()->json($payout);
-        }
-
+        return response()->json($payout);
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\Models\Data  $data
-     * @return \Illuminate\Http\Response
-     */
     public function show()
     {
-
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\Models\Data  $data
-     * @return \Illuminate\Http\Response
-     */
     public function edit(Data $data)
     {
         //
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\Data  $data
-     * @return \Illuminate\Http\Response
-     */
     public function update(Request $request, Data $data)
     {
         //
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\Models\Data  $data
-     * @return \Illuminate\Http\Response
-     */
     public function destroy(Data $data)
     {
         //
